@@ -2,11 +2,12 @@
 check-docs.ps1 · 开工包文档一致性巡检（lin-coding-skill）
 
 用途：生成后审计（TASK-17）前置自动预检，降低人工漏检。校验项：
-  1. 九份文件齐备（按 front matter 的 doc_id 识别；INT-DOC 缺省为 WARN）
-  2. 编码规范遵循声明齐备（九份文件 + TASK-CHECKLIST 共 10 处）
+  1. 十份文件齐备（按 front matter 的 doc_id 识别；INT-DOC 缺省为 WARN）
+  2. 编码规范遵循声明齐备（十份文件 + TASK-CHECKLIST 共 11 处）
   3. front matter 必填字段（framework / frontend_build / coding_guide）
   4. 黑名单词（酌情 / 原则上 / 尽量 / 适当 / 相关 记 FAIL；"等"字收尾记 WARN）
   5. 编号回链（文件 1 全部 FR 必须出现在文件 5 与文件 9；DEF 编号连续；OI 编号有源头）
+  6. 开工指南零占位符（文件 10 全文禁止 TBD / 待补充 / TODO / （略））
 
 用法：powershell -ExecutionPolicy Bypass -File scripts\check-docs.ps1 -PackageDir "D:\dist\lin-crm"
 退出码：0 = 无 FAIL；1 = 存在 FAIL（须修正后重跑）
@@ -52,7 +53,7 @@ foreach ($f in $mdFiles) {
     }
 }
 
-$requiredKeys = @('REQ-LIST', 'DB-TASK', 'BE-TASK', 'FE-TASK', 'MASTER-REC', 'INT-POINT', 'SELFTEST', 'TEST-DOC')
+$requiredKeys = @('REQ-LIST', 'DB-TASK', 'BE-TASK', 'FE-TASK', 'MASTER-REC', 'INT-POINT', 'SELFTEST', 'TEST-DOC', 'KICKOFF-GUIDE')
 foreach ($key in $requiredKeys) {
     $hit = @($docMap.GetEnumerator() | Where-Object { $_.Value -like ("*" + $key + "*") })
     if ($hit.Count -eq 0) {
@@ -98,9 +99,9 @@ if (Test-Path $checklistPath) {
         Report-Fail "TASK-CHECKLIST 缺少编码规范遵循声明"
     }
 }
-$expectDeclare = $requiredKeys.Count + 1
+$expectDeclare = $declareTargets.Count + 1
 if ($declareOk -lt $expectDeclare) {
-    Report-Fail ("编码规范声明齐备数 = " + $declareOk + "，应 >= " + $expectDeclare + "（九份文件 + TASK-CHECKLIST）")
+    Report-Fail ("编码规范声明齐备数 = " + $declareOk + "，应 >= " + $expectDeclare + "（" + $declareTargets.Count + " 份文件各 1 处 + TASK-CHECKLIST 1 处）")
 }
 
 # 4. 黑名单词（引用源 PRD 的引用行以 > 开头，按 SOP 允许除外）
@@ -175,11 +176,23 @@ if ($null -ne $reqFile) {
     }
 }
 
+# 6. 开工指南零占位符（文件 10 必须最后汇总生成，不得留占位符）
+$kickFile = @($mdFiles | Where-Object { $docMap[$_.Name] -like "*KICKOFF-GUIDE*" })[0]
+if ($null -eq $kickFile) {
+    Report-Fail "找不到开工指南（doc_id 应含 KICKOFF-GUIDE）"
+} else {
+    $txt = Get-Content $kickFile.FullName -Raw -Encoding UTF8
+    $phCount = @([regex]::Matches($txt, 'TBD|待补充|TODO|（略）')).Count
+    if ($phCount -gt 0) {
+        Report-Fail ("开工指南存在占位符 " + $phCount + " 处（禁止 TBD / 待补充 / TODO / （略））: " + $kickFile.Name)
+    }
+}
+
 Write-Output ""
 Write-Output ("巡检结果：FAIL " + $failCount + " 项，WARN " + $warnCount + " 项")
 if ($failCount -gt 0) {
     Write-Output "结论：不通过（修正后重跑本脚本）"
     exit 1
 }
-Write-Output "结论：通过（可进入九维审计 A1~A9）"
+Write-Output "结论：通过（可进入十维审计 A1~A10）"
 exit 0
